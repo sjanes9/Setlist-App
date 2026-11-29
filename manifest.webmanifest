@@ -1,0 +1,18 @@
+{
+  "id": "/Setlist-App/",
+  "name": "Setlist App - Lyrics, Chords & Scroller",
+  "short_name": "Setlist",
+  "description": "Live performance lyric teleprompter with chords, set lists, metronome and bar-timed auto-scroll.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "categories": ["music", "productivity"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
