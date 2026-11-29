@@ -281,14 +281,18 @@
         }
         @media(max-width:640px){
             /* Dock controls wrap instead of overflowing off-screen */
-            .dock-handle{flex-wrap:nowrap;gap:0.4rem;padding:0.5rem 0.6rem;}
-            .dock-handle-left{flex:1;min-width:0;gap:0.4rem;overflow:hidden;}
+            .dock-handle{flex-wrap:nowrap;gap:0.3rem;padding:0.5rem 0.55rem;}
+            .dock-handle-left{flex:1;min-width:0;gap:0.3rem;overflow:hidden;}
             /* Play button can shrink; keep its label from forcing a wrap */
-            #playScrollBtn{flex-shrink:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+            #playScrollBtn{flex-shrink:0;min-width:6.4rem;white-space:nowrap;overflow:visible;padding:0.6rem 0.9rem;font-size:1rem;}
+            .dock-handle .scroll-status{min-width:0;flex-shrink:1;overflow:hidden;padding:0.25rem 0.45rem;gap:0.25rem;}
+            #scrollStatusText{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+            .scroll-status .dot{flex-shrink:0;}
             .dock-menu-btn{flex-shrink:0;}
             /* Metronome pulse dots are non-essential on a phone dock */
             .met-dots{display:none !important;}
-            .dock-handle .btn{font-size:0.8rem;padding:0.45rem 0.7rem;}
+            .dock-handle .btn{font-size:0.8rem;padding:0.45rem 0.55rem;}
+            .dock-handle #resetScrollBtn{padding:0.6rem 0.65rem;}
             .live-btn{padding:0.45rem 0.6rem;}
             .dock-row{flex-wrap:wrap;gap:0.5rem;}
             /* Set-list panel takes the full width on a phone */
@@ -541,6 +545,8 @@
         .speed-group{display:flex;align-items:center;gap:0.5rem;font-size:0.875rem;color:var(--text-muted);font-weight:600;}
         .speed-group label{margin-bottom:0;white-space:nowrap;}
         input[type="range"]{accent-color:var(--primary);cursor:pointer;}
+        #playScrollBtn{padding:0.6rem 1.15rem;font-size:1rem;min-width:6.6rem;white-space:nowrap;flex-shrink:0;}
+        #resetScrollBtn{padding:0.6rem 0.85rem;font-size:1rem;flex-shrink:0;}
         .scroll-status{display:inline-flex;align-items:center;gap:0.35rem;font-size:0.78rem;font-weight:600;padding:0.25rem 0.6rem;border-radius:50px;background:var(--surface-2);border:1px solid var(--border);color:var(--text-muted);transition:all var(--transition);user-select:none;white-space:nowrap;flex-shrink:0;line-height:1;}
         .scroll-status.active{background:#dcfce7;border-color:#86efac;color:#15803d;}
         [data-theme="dark"] .scroll-status.active{background:#14532d;border-color:#166534;color:#4ade80;}
@@ -1086,8 +1092,8 @@
     <div class="dock-handle" id="dockHandle">
         <div class="dock-handle-left">
             <!-- Primary controls always visible in handle -->
-            <button type="button" id="playScrollBtn" class="btn btn-success" style="padding:0.45rem 1rem;font-size:0.85rem;">&#9654; Play</button>
-            <button type="button" id="resetScrollBtn" class="btn btn-secondary" style="padding:0.45rem 0.75rem;font-size:0.85rem;">&#8679;</button>
+            <button type="button" id="playScrollBtn" class="btn btn-success">&#9654; Play</button>
+            <button type="button" id="resetScrollBtn" class="btn btn-secondary">&#8679;</button>
             <span class="met-dots" id="metDots" style="display:none;"></span>
             <div class="scroll-status" id="scrollStatus">
                 <span class="dot"></span>
