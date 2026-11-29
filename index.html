@@ -2,8 +2,17 @@
 <html lang="en" data-theme="light">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, viewport-fit=cover">
     <title>Song Manager, Performer &amp; Scroller</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="application-name" content="Setlist App">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Setlist">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <style>
         :root {
             --dock-h:84px;   /* live dock height; JS refines this at runtime */
@@ -45,7 +54,7 @@
         }
         *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
         /* Block Chrome/Android pull-down-to-refresh (it reloads the app mid-set). */
-        html,body{overscroll-behavior-y:none;}
+        html,body{overscroll-behavior-y:none;-webkit-text-size-adjust:100%;text-size-adjust:100%;}
         body{font-family:'Georgia','Times New Roman',serif;background-color:var(--bg);color:var(--text);line-height:1.6;padding:2rem;transition:background-color var(--transition),color var(--transition);}
         .container{max-width:900px;margin:0 auto 7rem;background:var(--surface);padding:2rem;border-radius:var(--radius-lg);box-shadow:var(--shadow-card);transition:background-color var(--transition),max-width var(--transition),padding var(--transition);}.container.perf-mode{max-width:100%;border-radius:0;box-shadow:none;padding:1.5rem 2rem;}
         header{margin-bottom:2rem;border-bottom:2px solid var(--border-subtle);padding-bottom:1rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;}
@@ -348,9 +357,14 @@
         .pause-move button:active{transform:scale(0.9);}
         .pause-move button:disabled{opacity:0.3;cursor:not-allowed;}
         .pause-marker.counting .pause-move{display:none;}
-        .song-line{display:flex;flex-direction:column;margin-bottom:1.25rem;position:relative;max-width:var(--perf-col-width);}
-        .chord-row{display:block;height:1.5rem;position:relative;white-space:pre;font-family:'Courier New',Courier,monospace;font-size:calc(var(--perf-font-size)*0.8);font-weight:700;overflow-x:visible;}
-        .chord-wrapper{position:absolute;background-color:var(--chord-bg);color:var(--chord-text);padding:0 5px;border-radius:4px;line-height:1.3;transition:background-color var(--transition),color var(--transition);}
+        .song-line{display:flex;flex-direction:column;margin-bottom:1.25rem;position:relative;width:var(--perf-col-width);min-width:min(100%,180px);max-width:100%;}
+        .chord-row{display:block;position:static;white-space:nowrap;font-family:'Courier New',Courier,monospace;font-size:calc(var(--perf-font-size)*0.8);font-weight:700;line-height:1.35;margin-bottom:2px;text-align:left;}
+        .chord-wrapper{display:inline-block;position:static;background-color:var(--chord-bg);color:var(--chord-text);padding:0 5px;border-radius:4px;line-height:1.3;transition:background-color var(--transition),color var(--transition);}
+        /* Chord + the syllable/word it sits on travel together as one unit, so
+           lyrics can wrap at any screen width and the chords wrap with them. */
+        .cu{display:inline-block;vertical-align:baseline;white-space:pre-wrap;max-width:100%;}
+        .cu .cw{display:block;white-space:pre-wrap;overflow-wrap:anywhere;}
+        .lyric-row{overflow-wrap:anywhere;}
         /* Hide chord changes (per-device setting, e.g. for the drummer) */
         body.hide-chords #performanceView .chord-row{display:none;}
         body.hide-chords #performanceView .song-line.chords-only{display:none;}
@@ -377,7 +391,7 @@
         .chord-preview .perf-section-heading{font-size:0.95rem;font-weight:800;color:var(--accent);
             margin:0.6rem 0 0.3rem;letter-spacing:0.02em;}
         .chord-preview .perf-section-heading:first-child{margin-top:0;}
-        .chord-preview .song-line{margin-bottom:0.5rem;}
+        .chord-preview .song-line{margin-bottom:0.5rem;width:100%;}
         .chord-preview .chord-wrapper{background-color:var(--chord-bg,rgba(37,99,235,0.15));
             color:var(--chord-text,var(--primary));}
         .chord-preview .bars-badge,.chord-preview .attr-badge{font-size:0.6rem;}
@@ -2454,20 +2468,37 @@ document.addEventListener('DOMContentLoaded', function() {
     // tapped chord can be found and changed in the textarea.
     function parseChordLine(line, baseOffset){
         var wrap=document.createElement('div'); wrap.className='song-line';
-        var cr=document.createElement('div'); cr.className='chord-row';
         var lr=document.createElement('div'); lr.className='lyric-row';
-        var re=/\[([^\]]+)\]/g; var m,last=0,lyrics='',chords=[];
-        while((m=re.exec(line))!==null){ lyrics+=line.substring(last,m.index); chords.push({text:m[1],pos:lyrics.length,at:m.index,len:m[0].length}); last=re.lastIndex; }
-        lyrics+=line.substring(last); lr.textContent=lyrics||'\u00A0';
-        if(chords.length){
-            if(!lyrics.trim()) wrap.classList.add('chords-only');     // instrumental chord line: hidden with the chords
-            chords.forEach(function(c){
-                var s=document.createElement('span'); s.className='chord-wrapper'; s.textContent=c.text; s.style.left=(c.pos*0.58)+'em';
-                if(baseOffset!==undefined){ s.dataset.off=baseOffset+c.at; s.dataset.len=c.len; s.title='Tap to change this chord'; }
-                cr.appendChild(s);
-            });
-            wrap.appendChild(cr);
+        var re=/\[([^\]]+)\]/g; var m,last=0,chords=[];
+        // Split the line into: text before the first chord, then one segment per chord
+        // (the chord plus all lyric text up to the next chord).
+        var segs=[]; var lead='';
+        while((m=re.exec(line))!==null){
+            if(chords.length===0) lead=line.substring(0,m.index);
+            else segs[segs.length-1].text=line.substring(last,m.index);
+            chords.push(m[1]);
+            segs.push({chord:m[1],at:m.index,len:m[0].length,text:''});
+            last=re.lastIndex;
         }
+        if(!chords.length){ lr.textContent=line||'\u00A0'; wrap.appendChild(lr); return wrap; }
+        segs[segs.length-1].text=line.substring(last);
+        var plain=lead+segs.map(function(g){return g.text;}).join('');
+        if(!plain.trim()) wrap.classList.add('chords-only');     // instrumental chord line: hidden with the chords
+        if(lead) lr.appendChild(document.createTextNode(lead));
+        segs.forEach(function(g){
+            // The chord rides on the first word-piece of its text; the rest flows and wraps normally.
+            var mm=g.text.match(/^(\S*)([\s\S]*)$/);
+            var head=mm[1], rest=mm[2];
+            var u=document.createElement('span'); u.className='cu';
+            var cr=document.createElement('span'); cr.className='chord-row';
+            var cs=document.createElement('span'); cs.className='chord-wrapper'; cs.textContent=g.chord;
+            if(baseOffset!==undefined){ cs.dataset.off=baseOffset+g.at; cs.dataset.len=g.len; cs.title='Tap to change this chord'; }
+            cr.appendChild(cs); u.appendChild(cr);
+            var tw=document.createElement('span'); tw.className='cw'; tw.textContent=head||'\u200B';
+            u.appendChild(tw);
+            lr.appendChild(u);
+            if(rest) lr.appendChild(document.createTextNode(rest));
+        });
         wrap.appendChild(lr); return wrap;
     }
 
@@ -3046,15 +3077,10 @@ document.addEventListener('DOMContentLoaded', function() {
     var MIN_COL_PX = 180;   // never let the lyric column collapse below this
 
     function applyColWidth(pct){
-        var wrap = document.getElementById('perfContent-wrap');
-        // offsetWidth can read tiny (or 0) while a panel transition is still
-        // running, which would collapse the column and wrap text one character
-        // per line. Fall back to the viewport and clamp to a sane minimum.
-        var measured = wrap ? wrap.offsetWidth : 0;
-        var fallback = Math.max(window.innerWidth - 32, MIN_COL_PX);
-        var wrapW = (measured > MIN_COL_PX) ? measured : fallback;
-        var px = Math.max(Math.round(wrapW * (pct / 100)), MIN_COL_PX);
-        document.documentElement.style.setProperty('--perf-col-width', px + 'px');
+        // A plain percentage of the space the lyrics actually have. Nothing is
+        // measured, so it can never go stale after a font, rotation or panel change.
+        pct = Math.max(20, Math.min(100, pct || 100));
+        document.documentElement.style.setProperty('--perf-col-width', pct + '%');
         colWidthSlider.value = pct;
         colWidthDisplay.textContent = pct + '%';
     }
@@ -5213,6 +5239,14 @@ document.addEventListener('DOMContentLoaded', function() {
     restoreSession();
 
 }); // DOMContentLoaded
+</script>
+<script>
+/* Offline + installable (PWA). Only on http(s); skipped for file:// previews. */
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+}
 </script>
 </body>
 </html>
