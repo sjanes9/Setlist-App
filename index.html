@@ -238,9 +238,9 @@
             color:var(--accent);font-size:0.9rem;line-height:1;margin-left:-4px;opacity:0.75;
             filter:drop-shadow(0 1px 1px rgba(0,0,0,0.4));
         }
-        @media(max-width:640px){
-            body.perf-bar-on #readLineMarker::before{width:28px;}
-            #readLineMarker .read-line-arrow{font-size:0.8rem;}
+        @media(max-width:640px),(max-height:520px) and (pointer:coarse){
+            body.perf-bar-on #readLineMarker::before{width:7px;}
+            #readLineMarker .read-line-arrow{font-size:0.65rem;margin-left:-3px;}
         }
 
         /* ── PHONE LAYOUT ───────────────────────────────────────
@@ -299,6 +299,18 @@
             .sl-panel.open{width:100%;}
             .sl-panel-inner{width:100%;position:static;max-height:45vh;}
             .perf-layout.panel-open{flex-direction:column;}
+        }
+        /* PERFORMANCE PAGE, PHONE WIDTH: use the whole screen for lyrics.
+           Drops the page margin and the card's side padding; keeps a slim left gutter
+           for the reading-line arrow. */
+        @media(max-width:640px),(max-height:520px) and (pointer:coarse){
+            body.perf-bar-on{padding:0;}
+            body.perf-bar-on .container{
+                margin-top:calc(3.5rem + env(safe-area-inset-top));
+                max-width:100%;border-radius:0;box-shadow:none;
+                padding:0.9rem calc(0.75rem + env(safe-area-inset-right)) 1rem calc(1.15rem + env(safe-area-inset-left));
+            }
+            body.perf-bar-on #performanceView .notes-box{padding:0.7rem 0.85rem;}
         }
         /* Very narrow phones */
         @media(max-width:400px){
