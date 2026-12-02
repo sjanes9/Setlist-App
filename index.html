@@ -2440,15 +2440,25 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     // Beats per bar from the song's (base) time signature.
     function beatsPerBar(){ return beatsPerBarOf(effectiveTimeSig()); }
+    // The tempo field is a quarter-note BPM. In an x/8 meter each counted beat is
+    // an eighth note, so a beat lasts half as long (6/8 at 93 = 6 beats of 0.32s,
+    // a 1.94s bar, not 6 beats of 0.65s). x/4 and x/2 are left as entered.
+    function beatFactorOf(ts){
+        var d=parseInt(String(ts||'').split('/')[1],10);
+        return (d>4) ? 4/d : 1;
+    }
+    // Seconds per counted beat for a tempo + time signature.
+    function secondsPerBeatOf(bpm, ts){
+        bpm = bpm || parseInt(flds.tempo.value,10) || 80;
+        return (60/bpm) * beatFactorOf(ts||effectiveTimeSig());
+    }
     // Seconds per bar for a specific tempo + time signature.
     function secondsPerBarOf(bpm, ts){
-        bpm = bpm || parseInt(flds.tempo.value,10) || 80;
-        return beatsPerBarOf(ts||effectiveTimeSig()) * (60/bpm);
+        return beatsPerBarOf(ts||effectiveTimeSig()) * secondsPerBeatOf(bpm, ts);
     }
     // Seconds per bar at the song's tempo & time signature.
     function secondsPerBar(){
-        var bpm=parseInt(flds.tempo.value,10)||80;
-        return beatsPerBar()*(60/bpm);
+        return secondsPerBarOf(parseInt(flds.tempo.value,10)||80, effectiveTimeSig());
     }
     // Convert a bar count to seconds for the current song.
     function barsToSeconds(bars){ return bars*secondsPerBar(); }
@@ -4442,7 +4452,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function metScheduler(){
         var bpm=parseInt(flds.tempo.value,10)||80;
-        var spb=60/bpm;                       // seconds per beat
+        var spb=secondsPerBeatOf(bpm);        // seconds per counted beat (eighths in x/8)
         var bars=beatsPerBar();
         while(metNextNoteTime < metCtx.currentTime + MET_LOOKAHEAD){
             var isDown=(metBeat%bars===0);
