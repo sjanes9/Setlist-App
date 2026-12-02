@@ -5097,6 +5097,108 @@ document.addEventListener('DOMContentLoaded', function() {
                 sections:sections, chordMode:true, capo:capo, skipped:skipped, chordCount:chordCount};
     }
 
+    // ── Plain-text chord sheets (Ultimate Guitar style PDFs) ───────────
+    // Monospace text, "[Verse 1]" headers, and chords on their own line above
+    // the lyric they belong to, lined up by character column.
+    function parseChordTextPdf(items){
+        var empty = {title:'', artist:'', tempo:null, timeSig:'4/4', totalMeasures:0,
+                     sections:[], chordMode:true, capo:'', skipped:[], chordCount:0};
+        if(!items.length) return empty;
+
+        // Group items into lines, dropping page furniture ("Page 1 / 2", "1/2")
+        var by={};
+        items.forEach(function(it){ var k=it.page+'|'+it.top; (by[k]=by[k]||[]).push(it); });
+        var lines = Object.keys(by).map(function(k){
+            var g=by[k].sort(function(a,b){ return a.x-b.x; });
+            return {page:g[0].page, top:g[0].top, size:g[0].size, items:g};
+        }).filter(function(l){
+            var t=l.items.map(function(i){return i.text;}).join(' ');
+            return !/^page\s+\d+\s*\/\s*\d+$/i.test(t) && !/^\d+\s*\/\s*\d+$/.test(t) && !TAB_NOISE_RE.test(t);
+        }).sort(function(a,b){ return a.page-b.page || a.top-b.top; });
+        var body=[]; lines.forEach(function(l){ body=body.concat(l.items); });
+        if(!body.length) return empty;
+
+        // Character width from the body text (monospace: width / characters)
+        var cws=[];
+        body.forEach(function(it){ if(it.w && it.text.length>=3 && it.size<14) cws.push(it.w/it.text.length); });
+        if(!cws.length) return empty;
+        cws.sort(function(a,b){ return a-b; });
+        var cw=cws[Math.floor(cws.length/2)];
+        var left=Infinity;
+        body.forEach(function(it){ if(it.size<14 && it.x<left) left=it.x; });
+
+        function lineText(l){
+            var t='';
+            l.items.forEach(function(it){
+                var col=Math.round((it.x-left)/cw);
+                while(t.length<col) t+=' ';
+                if(t.length>0 && t.charAt(t.length-1)!==' ') t+=' ';
+                t+=it.text;
+            });
+            return t;
+        }
+        var SEC_RE=/^\[([^\]]+)\]$/;
+        var heads=[], first=-1;
+        lines.forEach(function(l,i){
+            l.text=lineText(l);
+            var m=l.text.trim().match(SEC_RE);
+            l.section = (l.size<14 && m) ? m[1].trim() : null;
+            if(l.section && first<0) first=i;
+        });
+        if(first<0) return empty;
+
+        // Title: big text before the first section, "Song [Official] by Artist"
+        var head=[];
+        lines.slice(0,first).forEach(function(l){ if(l.size>=14) head.push(l.items.map(function(i){return i.text;}).join(' ')); });
+        var ht=head.join(' ').replace(/\s*\/\s*/g,'/').replace(/\s+/g,' ').trim();
+        var title=ht, artist='';
+        var bm=ht.match(/^(.*?)\s+by\s+(.+)$/i);
+        if(bm){ title=bm[1].trim(); artist=bm[2].trim(); }
+        title=title.replace(/\s+(Official|Chords|Tabs?|Ver(?:sion)?\s*\d*)$/i,'').trim();
+        var capo='';
+        lines.slice(0,first).forEach(function(l){ var cm=l.text.trim().match(/^capo:?\s*(.+)$/i); if(cm && !/^(no|off|none)$/i.test(cm[1].trim())) capo=cm[1].trim(); });
+
+        function isChordLine(l){
+            var t=l.text.trim(); if(!t || SEC_RE.test(t)) return false;
+            return t.split(/\s+/).every(function(tok){ return CHORD_TOKEN_RE.test(tok); });
+        }
+
+        var sections=[], cur=null, chordCount=0;
+        for(var i=first;i<lines.length;i++){
+            var l=lines[i];
+            if(l.size>=14) continue;
+            if(l.section){ cur={name:l.section, bars:null, lines:[]}; sections.push(cur); continue; }
+            if(!cur) continue;
+            if(isChordLine(l)){
+                var chords=[];
+                l.items.forEach(function(it){ chords.push({col:Math.round((it.x-left)/cw), name:it.text}); });
+                var nx=lines[i+1];
+                var lyric = nx && nx.size<14 && !nx.section && !isChordLine(nx) && nx.page===l.page ? nx : null;
+                if(!lyric && nx && nx.page!==l.page && nx.size<14 && !nx.section && !isChordLine(nx)) lyric=nx;  // wraps onto next page
+                chordCount+=chords.length;
+                if(lyric){
+                    var text=lyric.text, out='', pos=0;
+                    chords.forEach(function(c){
+                        var idx=Math.max(0,Math.min(c.col,text.length));
+                        while(idx<text.length && text.charAt(idx)===' ') idx++;     // sitting on a gap: belongs to the next word
+                        idx=Math.max(idx,pos);
+                        out+=text.slice(pos,idx)+'['+c.name+']'; pos=idx;
+                    });
+                    cur.lines.push(out+text.slice(pos));
+                    i++;                                                         // lyric consumed
+                } else {
+                    cur.lines.push(chords.map(function(c){return '['+c.name+']';}).join(' '));
+                }
+            } else {
+                cur.lines.push(l.text.replace(/\s+$/,''));
+            }
+        }
+        var skipped=sections.filter(function(s){ return !s.lines.length; }).map(function(s){ return s.name; });
+        sections=sections.filter(function(s){ return s.lines.length; });
+        return {title:title, artist:artist, tempo:null, timeSig:'4/4', totalMeasures:0,
+                sections:sections, chordMode:true, capo:capo, skipped:skipped, chordCount:chordCount};
+    }
+
     // Turn the parsed result into this app's ChordPro-ish lyrics format
     function songsterrToLyrics(parsed){
         var out=[];
@@ -5122,9 +5224,10 @@ document.addEventListener('DOMContentLoaded', function() {
             try{
                 var items  = await readPdfItems(file);
                 var parsed = parseSongsterrPdf(items);
-                // No measure numbers means this is a chord sheet, not a tab
-                if(!parsed.totalMeasures){
-                    var cp = parseSongsterrChordsPdf(items);
+                // A tab has measure numbers and section labels; if it lacks either, try the chord sheet readers
+                if(!parsed.totalMeasures || !parsed.sections.length){
+                    var cp = parseChordTextPdf(items);                    // "[Verse 1]" text sheets
+                    if(!cp.sections.length) cp = parseSongsterrChordsPdf(items);   // Songsterr chord sheets
                     if(cp.sections.length) parsed = cp;
                 }
                 if(!parsed.sections.length){
