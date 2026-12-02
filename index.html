@@ -59,6 +59,15 @@
         .container{max-width:900px;margin:0 auto 7rem;background:var(--surface);padding:2rem;border-radius:var(--radius-lg);box-shadow:var(--shadow-card);transition:background-color var(--transition),max-width var(--transition),padding var(--transition);}.container.perf-mode{max-width:100%;border-radius:0;box-shadow:none;padding:1.5rem 2rem;}
         header{margin-bottom:2rem;border-bottom:2px solid var(--border-subtle);padding-bottom:1rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;}
         .header-left{display:flex;align-items:center;gap:0.5rem;flex-shrink:0;}
+        .hdr-save{padding:0.4rem 0.8rem;font-size:0.85rem;white-space:nowrap;flex-shrink:0;}
+        @media(max-width:640px){ header.edit-bar .hdr-save{padding:0.35rem 0.4rem !important;font-size:0.9rem;line-height:1;min-width:0;border-radius:8px;}
+            .hdr-save .sv-long{display:none;}
+            header.edit-bar .drawer-btn{padding:0.4rem 0.5rem !important;font-size:0.9rem;}
+            header.edit-bar .header-left{gap:0.25rem !important;}
+            header.edit-bar .header-controls{gap:0.25rem !important;}
+            header.edit-bar .theme-toggle{padding:0.3rem 0.4rem !important;}
+            header.edit-bar .mode-btn{padding:0.32rem 0.4rem !important;font-size:0.7rem !important;}
+        }
         header #appTitle{flex:0 0 auto;}
         /* In the fixed bottom bar, three balanced zones: menu | title | controls */
         header.edit-bar{justify-content:space-between;}
@@ -672,7 +681,7 @@
 
         <div class="drawer-group">
             <div class="drawer-group-title">&#127925; Import Tab PDF</div>
-            <div class="drawer-hint">Import a <strong>Songsterr</strong> tab PDF and the app builds the song for you &mdash; title, artist, tempo, sections, bar counts and lyrics.</div>
+            <div class="drawer-hint">Import a <strong>Songsterr</strong> tab PDF and the app builds the song for you &mdash; title, artist, tempo, sections, bar counts and lyrics. Chord sheet PDFs work too and bring in the chords.</div>
             <div class="file-wrap">
                 <button type="button" class="btn btn-purple">&#128196; Import Tab PDF</button>
                 <input type="file" id="importTabPdf" accept="application/pdf,.pdf">
@@ -705,6 +714,7 @@
                 </select>
                 <button type="button" id="songPickBtn" class="lib-pick" aria-haspopup="dialog" aria-label="Choose a song or set list"><span class="pick-label" id="songPickLabel">-- Songs &amp; Set Lists --</span><span class="pick-caret">&#9662;</span></button>
             </div>
+            <button type="button" id="saveLocalBtn" class="btn btn-success hdr-save" style="display:none;" title="Save to Library" aria-label="Save to Library">&#128190;<span class="sv-long"> Save to Library</span></button>
         </div>
         <h1 id="appTitle">Song Editor</h1>
         <div class="header-controls">
@@ -721,9 +731,6 @@
     <main>
         <!-- EDITOR -->
         <div id="editorView">
-            <div class="action-row" style="margin-bottom:1rem;">
-                <button type="button" id="saveLocalBtn" class="btn btn-success">&#128190; Save to Library</button>
-            </div>
             <div class="fetch-box">
                 <label>&#9729;&#65039; Cloud Lyric &amp; Metadata Auto-Fetcher</label>
                 <div class="hint">Enter an exact artist and song title to fetch lyrics from the web.</div>
@@ -1013,7 +1020,7 @@
             <p style="margin:0 0 0.8rem;">Press <strong>Play</strong> to start scrolling. The <strong>&#9202; metronome</strong> clicks at the song&rsquo;s tempo. The <strong>&#127908; count-in</strong> listens for four drumstick clicks to auto-start. Tap <strong>&#9776; Quick Actions</strong> for tempo, font size and width. Tap <strong>Settings</strong> on the dock to expand more controls.</p>
 
             <h3 style="color:var(--accent);margin:0.8rem 0 0.3rem;font-size:1rem;">Importing a Songsterr tab</h3>
-            <p style="margin:0 0 0.8rem;">In the menu, <strong>Import Tab PDF</strong> reads a Songsterr tab and builds the song &mdash; title, artist, tempo, sections, bar counts and lyrics. Works on tabs that have section labels (Intro/Verse/Chorus).</p>
+            <p style="margin:0 0 0.8rem;">In the menu, <strong>Import Tab PDF</strong> reads a Songsterr tab and builds the song &mdash; title, artist, tempo, sections, bar counts and lyrics. Works on tabs that have section labels (Intro/Verse/Chorus). It also reads Songsterr <em>chord sheet</em> PDFs and places each chord over its word as <code>[Chord]</code>; chord sheets carry no bar counts or tempo, so set those yourself.</p>
 
             <h3 style="color:var(--accent);margin:0.8rem 0 0.3rem;font-size:1rem;">Cloud library &amp; backups</h3>
             <p style="margin:0 0 0.4rem;">Your library lives on this device. The cloud only changes when you press <strong>Upload to Cloud</strong>, which asks for a passcode so a stray tap can&rsquo;t overwrite the band&rsquo;s copy. <strong>Reload from Cloud</strong> pulls the shared copy down. Both save a local <code>.json</code> backup file first, so an accidental overwrite is always recoverable. Nothing syncs automatically.</p>
@@ -2336,6 +2343,14 @@ document.addEventListener('DOMContentLoaded', function() {
     clearBtn.addEventListener('click', function(){
         if(confirm('Clear all workspace inputs?')){ stopScroll(); songForm.reset(); libSelect.value=''; editBtn.click(); }
     });
+
+    // Save to Library lives in the header; it only makes sense while the editor is showing.
+    (function(){
+        var sb=document.getElementById('saveLocalBtn'), ev=document.getElementById('editorView');
+        function sync(){ sb.style.display = (ev.style.display==='none') ? 'none' : ''; }
+        new MutationObserver(sync).observe(ev,{attributes:true,attributeFilter:['style']});
+        sync();
+    })();
 
     /* ---- MODE SWITCHING ---- */
     editBtn.addEventListener('click', function(){
@@ -4757,6 +4772,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     x: it.transform[4],
                     // PDF origin is bottom-left; flip so "top" increases downward
                     top: Math.round((page.view[3] - it.transform[5])*10)/10,
+                    w: it.width,
                     size: Math.round(Math.abs(it.transform[0])*10)/10,
                     // PDF.js reports generic families ("serif"/"sans-serif"),
                     // which is enough: Songsterr sets section labels & the title
@@ -4875,6 +4891,212 @@ document.addEventListener('DOMContentLoaded', function() {
                 totalMeasures:totalMeasures, sections:ordered};
     }
 
+    // ── Songsterr CHORD-SHEET PDFs ─────────────────────────────────────
+    // A chord sheet has no measure numbers. Section names are sans-serif
+    // labels, chord names are small items sitting just above the lyric line
+    // they belong to, and the chord's x position says which word it sits on.
+    var CHORD_TOKEN_RE = /^(?:[A-G][#b♯♭]?(?:maj|min|dim|aug|sus|add|m|M)?[0-9]*(?:[#b+\-]?[0-9]+)*(?:\([^)]*\))?(?:\/[A-G][#b♯♭]?)?|N\.?C\.?)$/;
+    var CHORD_SECTION_RE = /^(?:Intro|Verse|Chorus|Bridge|Solo|Outro|Interlude|Pre[- ]?Chorus|Post[- ]?Chorus|Break|Coda|Tag|Ending|Riff|Refrain|Hook|Instrumental)/i;
+    var FRET_LINE_RE = /^(\S+)\s*\[[xX\d\s]+\]$/;
+
+    function isChordText(t){
+        var toks = t.trim().split(/\s+/);
+        for(var i=0;i<toks.length;i++){ if(!CHORD_TOKEN_RE.test(toks[i])) return false; }
+        return toks.length>0;
+    }
+
+    function parseSongsterrChordsPdf(items){
+        var body = items.filter(function(it){ return !TAB_NOISE_RE.test(it.text); });
+
+        // Lyric size = the most common size among larger sans-serif text
+        var counts={}, lyricSize=0, best=0;
+        body.forEach(function(it){
+            if(it.family.indexOf('serif')===0 && it.family.indexOf('sans')!==0) return;
+            if(it.size<12.5 || it.size>18) return;
+            counts[it.size]=(counts[it.size]||0)+it.text.length;
+        });
+        Object.keys(counts).forEach(function(k){ if(counts[k]>best){ best=counts[k]; lyricSize=parseFloat(k); } });
+        var empty = {title:'', artist:'', tempo:null, timeSig:'4/4', totalMeasures:0,
+                     sections:[], chordMode:true, capo:'', skipped:[], chordCount:0};
+        if(!lyricSize) return empty;
+
+        function groupLines(arr){
+            var by={};
+            arr.forEach(function(it){ var k=it.page+'|'+it.top; (by[k]=by[k]||[]).push(it); });
+            return Object.keys(by).map(function(k){
+                return by[k].sort(function(a,b){ return a.x-b.x; });
+            }).sort(function(a,b){ return a[0].page-b[0].page || a[0].top-b[0].top; });
+        }
+
+        var titleItems=[], labelItems=[], chordItems=[], lyricItems=[], capo='';
+        body.forEach(function(it){
+            if(it.page===0 && it.size>=18 && it.size>lyricSize+3){ titleItems.push(it); return; }
+            var cm = it.text.match(/^capo\s*(.*)$/i);
+            if(cm){ var c=cm[1].trim(); if(c && !/^off$/i.test(c)) capo=c; return; }
+            if(/^tuning\b/i.test(it.text)) return;
+            if(Math.abs(it.size-lyricSize)<=0.6){ lyricItems.push(it); return; }
+            if(it.size>=8.5 && it.size<lyricSize-1.5){
+                if(isChordText(it.text)){
+                    // A single item may hold several chords: split by position
+                    var toks=it.text.trim().split(/\s+/);
+                    if(toks.length===1){ chordItems.push({page:it.page, top:it.top, x:it.x, name:toks[0]}); }
+                    else {
+                        var off=0;
+                        toks.forEach(function(t){
+                            var at=it.text.indexOf(t,off); off=at+t.length;
+                            chordItems.push({page:it.page, top:it.top,
+                                x:it.x+(it.w||0)*(at/it.text.length), name:t});
+                        });
+                    }
+                } else { labelItems.push(it); }
+            }
+        });
+
+        // Title and artist: "Artist - Title"
+        var headText = groupLines(titleItems).map(function(g){
+            return g.map(function(i){return i.text;}).join(' ');
+        }).join(' ').trim();
+        var title=headText, artist='';
+        var dash = headText.indexOf(' - ');
+        if(dash>0){ artist=headText.slice(0,dash).trim(); title=headText.slice(dash+3).trim(); }
+
+        // Section labels
+        var sections = groupLines(labelItems).map(function(g){
+            return {name:g.map(function(i){return i.text;}).join(' ').trim(), page:g[0].page, top:g[0].top};
+        }).filter(function(s){ return CHORD_SECTION_RE.test(s.name); });
+
+        // Lyric lines, with where each piece of text sits so chords can be matched by x
+        var entries=[];
+        groupLines(lyricItems).forEach(function(g){
+            var text='', segs=[];
+            g.forEach(function(it,i){
+                var t=it.text.replace(/\s+/g,' ');
+                if(i>0) text+=' ';
+                segs.push({x:it.x, w:it.w||0, start:text.length, len:t.length});
+                text+=t;
+            });
+            var fm = text.match(FRET_LINE_RE);
+            if(fm && CHORD_TOKEN_RE.test(fm[1])){
+                entries.push({kind:'frets', page:g[0].page, top:g[0].top, name:fm[1]});
+            } else {
+                entries.push({kind:'lyric', page:g[0].page, top:g[0].top, text:text, segs:segs, chords:[], claimed:false});
+            }
+        });
+        var lyricEntries = entries.filter(function(e){ return e.kind==='lyric'; });
+
+        // Typical sans-serif glyph widths (per 1000 em). Only the proportions matter:
+        // they are scaled to the line's measured width, so the font need not match.
+        var GW = {' ':278,'a':556,'b':556,'c':500,'d':556,'e':556,'f':278,'g':556,'h':556,'i':222,'j':222,
+                  'k':500,'l':222,'m':833,'n':556,'o':556,'p':556,'q':556,'r':333,'s':500,'t':278,'u':556,
+                  'v':500,'w':722,'x':500,'y':500,'z':500,'A':667,'B':667,'C':722,'D':722,'E':667,'F':611,
+                  'G':778,'H':722,'I':278,'J':500,'K':667,'L':556,'M':833,'N':722,'O':778,'P':667,'Q':778,
+                  'R':722,'S':667,'T':611,'U':722,'V':667,'W':944,'X':667,'Y':667,'Z':611,
+                  "'":191,'\u2019':222,'"':355,',':278,'.':278,'!':278,'?':556,':':278,';':278,'(':333,')':333,'-':333};
+        function glyphW(ch){ return GW[ch] || 556; }
+
+        function charIndex(line, cx){
+            var segs=line.segs;
+            for(var i=0;i<segs.length;i++){
+                var s=segs[i];
+                if(cx<s.x) return s.start;                      // in the gap before this piece
+                if(cx<=s.x+s.w){
+                    var piece=line.text.substr(s.start,s.len), total=0, k;
+                    for(k=0;k<piece.length;k++) total+=glyphW(piece.charAt(k));
+                    var target = s.w>0 ? (cx-s.x)/s.w*total : 0, cum=0;
+                    for(k=0;k<piece.length;k++){
+                        var w=glyphW(piece.charAt(k));
+                        if(cum+w/2>target) break;               // nearest character boundary
+                        cum+=w;
+                    }
+                    return s.start+k;
+                }
+            }
+            return line.text.length;
+        }
+        // Chords are placed on words. If the estimate lands within one character
+        // of a word start, use the start; within one of the end, use the next word.
+        function snap(text, idx){
+            if(idx<=0 || idx>=text.length) return idx;
+            if(text.charAt(idx)===' '){                        // landed on a space: the chord belongs to the next word
+                while(idx<text.length && text.charAt(idx)===' ') idx++;
+                return idx;
+            }
+            if(text.charAt(idx-1)===' ') return idx;
+            var ws=idx; while(ws>0 && text.charAt(ws-1)!==' ') ws--;
+            if(idx-ws<=1) return ws;
+            var we=idx; while(we<text.length && text.charAt(we)!==' ') we++;
+            if(we-idx<=1) return Math.min(we+1, text.length);
+            return idx;
+        }
+
+        // Chord rows: chords on the same baseline
+        var rows=[];
+        chordItems.sort(function(a,b){ return a.page-b.page || a.top-b.top || a.x-b.x; });
+        chordItems.forEach(function(c){
+            var r=rows[rows.length-1];
+            if(r && r.page===c.page && Math.abs(r.top-c.top)<=1.5) r.chords.push(c);
+            else rows.push({page:c.page, top:c.top, chords:[c]});
+        });
+        var chordCount=0;
+        rows.forEach(function(r){
+            var target=null;
+            lyricEntries.forEach(function(l){
+                var d=l.top-r.top;
+                if(l.page===r.page && !l.claimed && d>0 && d<=lyricSize*2 && (!target || l.top<target.top)) target=l;
+            });
+            chordCount += r.chords.length;
+            if(target){
+                target.claimed=true;
+                r.chords.forEach(function(c){
+                    target.chords.push({idx:snap(target.text, charIndex(target,c.x)), name:c.name});
+                });
+            } else {
+                entries.push({kind:'chords', page:r.page, top:r.top,
+                              text:r.chords.map(function(c){return '['+c.name+']';}).join(' ')});
+            }
+        });
+
+        function lyricWithChords(e){
+            if(!e.chords.length) return e.text;
+            var cs=e.chords.slice().sort(function(a,b){ return a.idx-b.idx; });
+            var out='', pos=0;
+            cs.forEach(function(c){ out+=e.text.slice(pos,c.idx)+'['+c.name+']'; pos=c.idx; });
+            return out+e.text.slice(pos);
+        }
+
+        // Hand each entry to the section it falls under
+        sections.sort(function(a,b){ return a.page-b.page || a.top-b.top; });
+        sections.forEach(function(s){ s.lines=[]; s._frets=[]; s._fretPos=-1; s.bars=null; });
+        entries.sort(function(a,b){ return a.page-b.page || a.top-b.top; });
+        entries.forEach(function(e){
+            var owner=null;
+            for(var i=0;i<sections.length;i++){
+                var s=sections[i];
+                if(s.page<e.page || (s.page===e.page && s.top<=e.top+2)) owner=s; else break;
+            }
+            if(!owner) return;
+            if(e.kind==='frets'){
+                if(owner._fretPos<0) owner._fretPos=owner.lines.length;
+                owner._frets.push(e.name);
+            } else if(e.kind==='chords'){ owner.lines.push(e.text); }
+            else owner.lines.push(lyricWithChords(e));
+        });
+        sections.forEach(function(s){
+            if(s._frets.length){
+                s.lines.splice(s._fretPos,0,s._frets.map(function(n){return '['+n+']';}).join(' '));
+            }
+        });
+        var skipped=sections.filter(function(s){ return !s.lines.length; }).map(function(s){ return s.name; });
+        sections = sections.filter(function(s){ return s.lines.length; });
+
+        // Count what actually landed in the song (the legend at the top is dropped)
+        chordCount=0;
+        sections.forEach(function(s){ s.lines.forEach(function(l){ chordCount+=(l.match(/\[[^\]]+\]/g)||[]).length; }); });
+
+        return {title:title, artist:artist, tempo:null, timeSig:'4/4', totalMeasures:0,
+                sections:sections, chordMode:true, capo:capo, skipped:skipped, chordCount:chordCount};
+    }
+
     // Turn the parsed result into this app's ChordPro-ish lyrics format
     function songsterrToLyrics(parsed){
         var out=[];
@@ -4900,16 +5122,26 @@ document.addEventListener('DOMContentLoaded', function() {
             try{
                 var items  = await readPdfItems(file);
                 var parsed = parseSongsterrPdf(items);
+                // No measure numbers means this is a chord sheet, not a tab
+                if(!parsed.totalMeasures){
+                    var cp = parseSongsterrChordsPdf(items);
+                    if(cp.sections.length) parsed = cp;
+                }
                 if(!parsed.sections.length){
                     setPdfStatus('No sections found. This may not be a Songsterr tab PDF.','var(--danger)');
                     e.target.value=''; return;
                 }
                 var lyrics = songsterrToLyrics(parsed);
                 var barSum = parsed.sections.reduce(function(a,s){ return a+(s.bars||0); },0);
+                var detail = parsed.chordMode
+                    ? parsed.sections.length+' sections, '+parsed.chordCount+' chords placed (chord sheet: no bar counts or tempo)'+
+                      (parsed.capo?(', capo '+parsed.capo):'')
+                    : parsed.sections.length+' sections, '+parsed.totalMeasures+' measures'+
+                      (parsed.tempo?(', '+parsed.tempo+' BPM'):'');
                 var msg = 'Found "'+(parsed.title||'Untitled')+'"'+
                           (parsed.artist?(' by '+parsed.artist):'')+'\n\n'+
-                          parsed.sections.length+' sections, '+parsed.totalMeasures+' measures'+
-                          (parsed.tempo?(', '+parsed.tempo+' BPM'):'')+'.\n\n'+
+                          detail+'.\n\n'+
+                          (parsed.skipped && parsed.skipped.length ? 'Skipping sections with no lyrics or chords: '+parsed.skipped.join(', ')+'.\n\n' : '')+
                           'Load it into the editor? This replaces the current form.';
                 if(!confirm(msg)){ setPdfStatus('Import cancelled.','var(--text-muted)'); e.target.value=''; return; }
 
@@ -4920,8 +5152,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 flds.lyrics.value  = lyrics;
                 syncStructureFromLyrics();
 
-                setPdfStatus('\u2713 Imported '+parsed.sections.length+' sections ('+barSum+
-                             ' bars). Review, then Save to Library.','var(--accent)');
+                setPdfStatus(parsed.chordMode
+                    ? '\u2713 Imported '+parsed.sections.length+' sections with '+parsed.chordCount+' chords. Review, then Save to Library.'
+                    : '\u2713 Imported '+parsed.sections.length+' sections ('+barSum+
+                      ' bars). Review, then Save to Library.','var(--accent)');
                 closeDrawer();
             }catch(err){
                 setPdfStatus('Import failed: '+(err && err.message ? err.message : err),'var(--danger)');
