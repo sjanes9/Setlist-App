@@ -312,6 +312,48 @@
             }
             body.perf-bar-on #performanceView .notes-box{padding:0.7rem 0.85rem;}
         }
+        /* ── SEARCHABLE SONG PICKER (replaces the plain dropdown's popup) ── */
+        #songLibrarySelect{display:none !important;}
+        .lib-pick{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:0.5rem;text-align:left;
+            font-family:inherit;font-size:0.85rem;color:var(--text);background:var(--surface);border:1px solid var(--border);
+            border-radius:var(--radius);padding:0.4rem 0.6rem;cursor:pointer;min-width:9rem;max-width:22rem;}
+        .lib-pick:hover{border-color:var(--primary);}
+        .lib-pick:focus-visible{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(37,99,235,0.2);}
+        .lib-pick .pick-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+        .lib-pick .pick-caret{flex-shrink:0;color:var(--text-muted);font-size:0.75rem;}
+        .pk-backdrop{position:fixed;inset:0;z-index:3100;background:rgba(0,0,0,0.45);display:none;align-items:flex-start;justify-content:center;
+            padding:calc(env(safe-area-inset-top) + 0.5rem) 0.5rem 0.5rem;}
+        .pk-backdrop.open{display:flex;}
+        .pk-sheet{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--radius-lg);
+            box-shadow:0 12px 48px rgba(0,0,0,0.45);width:100%;max-width:560px;display:flex;flex-direction:column;overflow:hidden;margin-top:0.25rem;}
+        .pk-top{padding:0.7rem 0.75rem 0.55rem;border-bottom:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:0.5rem;}
+        .pk-searchrow{display:flex;gap:0.5rem;align-items:center;}
+        #songPickSearch{flex:1;min-width:0;font-size:16px;padding:0.55rem 0.75rem;}
+        .pk-close{flex-shrink:0;width:40px;height:40px;border-radius:var(--radius);border:1px solid var(--border);background:var(--surface-2);color:var(--text);font-size:1.1rem;cursor:pointer;}
+        .pk-sort{display:flex;align-items:center;gap:0.4rem;font-size:0.75rem;color:var(--text-muted);}
+        .pk-sort .seg{display:inline-flex;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;}
+        .pk-sort .seg button{border:0;background:var(--surface-2);color:var(--text);padding:0.35rem 0.7rem;font-size:0.8rem;font-weight:600;cursor:pointer;}
+        .pk-sort .seg button.on{background:var(--primary);color:#fff;}
+        .pk-list{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0.25rem 0.35rem 0.5rem;overscroll-behavior:contain;}
+        .pk-h{position:sticky;top:0;background:var(--surface);z-index:1;font-size:0.7rem;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;
+            color:var(--text-muted);padding:0.55rem 0.5rem 0.25rem;display:flex;justify-content:space-between;gap:0.5rem;}
+        .pk-item{display:flex;flex-direction:column;align-items:flex-start;gap:0.05rem;width:100%;text-align:left;border:0;background:transparent;color:var(--text);
+            font-family:inherit;padding:0.6rem 0.6rem;border-radius:var(--radius);cursor:pointer;min-height:44px;justify-content:center;}
+        .pk-item:hover{background:var(--surface-2);}
+        .pk-item.active{background:var(--surface-2);box-shadow:inset 0 0 0 2px var(--primary);}
+        .pk-item.cur .pk-t{color:var(--primary);}
+        .pk-t{font-size:1rem;font-weight:600;line-height:1.25;overflow-wrap:anywhere;}
+        .pk-s{font-size:0.78rem;color:var(--text-muted);line-height:1.25;}
+        .pk-empty{padding:1.25rem 0.75rem;text-align:center;color:var(--text-muted);font-size:0.95rem;}
+        @media(max-width:640px){
+            header.edit-bar .lib-pick{min-width:0;max-width:none;font-size:0.8rem;padding:0.4rem 0.5rem;}
+        }
+        @media(max-width:640px){
+            .fetch-grid{display:flex !important;flex-direction:column;align-items:stretch !important;gap:0.6rem;}
+            .fetch-grid > div{width:100%;}
+            .fetch-grid input{width:100%;}
+            .fetch-grid .btn{width:100%;}
+        }
         /* Very narrow phones */
         @media(max-width:400px){
             header.edit-bar .mode-btn{padding:0.35rem 0.45rem;font-size:0.7rem;}
@@ -661,6 +703,7 @@
                 <select id="songLibrarySelect">
                     <option value="">-- Songs &amp; Set Lists --</option>
                 </select>
+                <button type="button" id="songPickBtn" class="lib-pick" aria-haspopup="dialog" aria-label="Choose a song or set list"><span class="pick-label" id="songPickLabel">-- Songs &amp; Set Lists --</span><span class="pick-caret">&#9662;</span></button>
             </div>
         </div>
         <h1 id="appTitle">Song Editor</h1>
@@ -678,6 +721,9 @@
     <main>
         <!-- EDITOR -->
         <div id="editorView">
+            <div class="action-row" style="margin-bottom:1rem;">
+                <button type="button" id="saveLocalBtn" class="btn btn-success">&#128190; Save to Library</button>
+            </div>
             <div class="fetch-box">
                 <label>&#9729;&#65039; Cloud Lyric &amp; Metadata Auto-Fetcher</label>
                 <div class="hint">Enter an exact artist and song title to fetch lyrics from the web.</div>
@@ -802,10 +848,6 @@
                         <span class="hint" style="margin:0;">See chords positioned over the lyrics, like in performance mode.</span>
                     </div>
                     <div id="chordPreview" class="chord-preview"></div>
-                </div>
-
-                <div class="action-row">
-                    <button type="button" id="saveLocalBtn" class="btn btn-success">&#128190; Save to Library</button>
                 </div>
 
             </form>
@@ -1031,6 +1073,20 @@
 <div class="met-flash" id="metFlash"></div>
 
 <!-- QUICK ACTIONS SHEET -->
+<div class="pk-backdrop" id="songPicker" role="dialog" aria-modal="true" aria-label="Choose a song or set list">
+    <div class="pk-sheet" id="songPickSheet">
+        <div class="pk-top">
+            <div class="pk-searchrow">
+                <input type="text" id="songPickSearch" placeholder="Search songs, artists, set lists&hellip;" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+                <button type="button" class="pk-close" id="songPickClose" aria-label="Close">&#10005;</button>
+            </div>
+            <div class="pk-sort"><span>Sort songs:</span>
+                <span class="seg"><button type="button" data-sort="az">A to Z</button><button type="button" data-sort="artist">By artist</button></span>
+            </div>
+        </div>
+        <div class="pk-list" id="songPickList"></div>
+    </div>
+</div>
 <div class="qa-backdrop" id="qaBackdrop"></div>
 <div class="qa-sheet" id="qaSheet">
     <div class="qa-grab"></div>
@@ -1419,7 +1475,164 @@ document.addEventListener('DOMContentLoaded', function() {
             var match = libSelect.querySelector('option[value="'+prev.replace(/"/g,'\\"')+'"]');
             if (match) libSelect.value = prev;
         }
+        if (typeof syncPickLabel === 'function') syncPickLabel();
     }
+
+    /* ---- SEARCHABLE SONG PICKER ---- */
+    var K_PICK_SORT = 'song_manager_pick_sort';
+    var pickBtn    = document.getElementById('songPickBtn');
+    var pickLabel  = document.getElementById('songPickLabel');
+    var pickWrap   = document.getElementById('songPicker');
+    var pickSheet  = document.getElementById('songPickSheet');
+    var pickSearch = document.getElementById('songPickSearch');
+    var pickList   = document.getElementById('songPickList');
+    var pickSort   = 'az';
+    try { pickSort = localStorage.getItem(K_PICK_SORT) === 'artist' ? 'artist' : 'az'; } catch(e){}
+
+    // Anything that sets libSelect.value from code keeps the button label in step.
+    (function(){
+        var d = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+        if(!d) return;
+        Object.defineProperty(libSelect, 'value', {
+            configurable:true,
+            get:function(){ return d.get.call(libSelect); },
+            set:function(v){ d.set.call(libSelect, v); syncPickLabel(); }
+        });
+    })();
+    function syncPickLabel(){
+        if(!pickLabel) return;
+        var o = libSelect.options[libSelect.selectedIndex];
+        pickLabel.textContent = (o && o.value) ? o.textContent : '-- Songs & Set Lists --';
+    }
+    libSelect.addEventListener('change', syncPickLabel);
+
+    function cmpText(a, b){ return a.localeCompare(b, undefined, {sensitivity:'base', numeric:true}); }
+    function pickItem(val, title, sub, isCur){
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'pk-item' + (isCur ? ' cur' : ''); b.dataset.val = val;
+        var t = document.createElement('span'); t.className = 'pk-t'; t.textContent = title; b.appendChild(t);
+        if(sub){ var u = document.createElement('span'); u.className = 'pk-s'; u.textContent = sub; b.appendChild(u); }
+        return b;
+    }
+    function pickHeading(text, count){
+        var h = document.createElement('div'); h.className = 'pk-h';
+        var a = document.createElement('span'); a.textContent = text; h.appendChild(a);
+        if(count !== undefined){ var c = document.createElement('span'); c.textContent = count; h.appendChild(c); }
+        return h;
+    }
+    function renderPicker(){
+        var q = pickSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        function hit(text){ text = text.toLowerCase(); return q.every(function(w){ return text.indexOf(w) !== -1; }); }
+        var cur = libSelect.value;
+        var lib = getLib(), sls = getAllSL();
+        pickList.innerHTML = '';
+        var shown = 0;
+
+        // Set lists (always A to Z)
+        var slNames = Object.keys(sls).sort(cmpText).filter(function(n){ return hit(n); });
+        if(slNames.length){
+            pickList.appendChild(pickHeading('📋 Set lists', slNames.length));
+            slNames.forEach(function(n){
+                var v = 'setlist::' + n, c = slSongCount(sls[n]);
+                pickList.appendChild(pickItem(v, n, c + (c === 1 ? ' song' : ' songs'), cur === v)); shown++;
+            });
+        }
+
+        // Songs
+        var songs = Object.keys(lib).map(function(t){
+            var sg = lib[t] || {};
+            return {title:t, artist:(sg.artist || '').trim(), key:(sg.key || '').trim(), tempo:sg.tempo};
+        }).filter(function(x){ return hit(x.title + ' ' + x.artist); });
+        function meta(x){ var m = []; if(x.key) m.push(x.key); if(x.tempo) m.push(x.tempo + ' BPM'); return m.join(' · '); }
+
+        if(songs.length){
+            if(pickSort === 'artist'){
+                var groups = {}, order = [];
+                songs.forEach(function(x){
+                    var name = x.artist || 'No artist', k = name.toLowerCase();
+                    if(!groups[k]){ groups[k] = {name:name, list:[]}; order.push(k); }
+                    groups[k].list.push(x);
+                });
+                order.sort(function(a, b){
+                    if(a === 'no artist') return 1; if(b === 'no artist') return -1;
+                    return cmpText(groups[a].name, groups[b].name);
+                });
+                order.forEach(function(k){
+                    var g = groups[k];
+                    pickList.appendChild(pickHeading(g.name, g.list.length));
+                    g.list.sort(function(a, b){ return cmpText(a.title, b.title); }).forEach(function(x){
+                        pickList.appendChild(pickItem('song::' + x.title, x.title, meta(x), cur === 'song::' + x.title)); shown++;
+                    });
+                });
+            } else {
+                pickList.appendChild(pickHeading('🎵 Songs', songs.length));
+                songs.sort(function(a, b){ return cmpText(a.title, b.title); }).forEach(function(x){
+                    var sub = x.artist; var m = meta(x); if(m) sub = sub ? sub + ' · ' + m : m;
+                    pickList.appendChild(pickItem('song::' + x.title, x.title, sub, cur === 'song::' + x.title)); shown++;
+                });
+            }
+        }
+        if(!shown){
+            var e = document.createElement('div'); e.className = 'pk-empty';
+            e.textContent = (Object.keys(lib).length || Object.keys(sls).length) ? 'Nothing matches "' + pickSearch.value.trim() + '"' : 'No songs saved yet.';
+            pickList.appendChild(e);
+        }
+        // keyboard cursor: the current item if visible, else the first
+        var items = pickList.querySelectorAll('.pk-item');
+        var start = pickList.querySelector('.pk-item.cur') || items[0];
+        if(start) start.classList.add('active');
+        pickSheet.querySelectorAll('.pk-sort button').forEach(function(b){ b.classList.toggle('on', b.dataset.sort === pickSort); });
+    }
+    function pickMove(dir){
+        var items = Array.prototype.slice.call(pickList.querySelectorAll('.pk-item'));
+        if(!items.length) return;
+        var i = items.findIndex(function(x){ return x.classList.contains('active'); });
+        if(i >= 0) items[i].classList.remove('active');
+        i = Math.max(0, Math.min(items.length - 1, i + dir));
+        items[i].classList.add('active'); items[i].scrollIntoView({block:'nearest'});
+    }
+    function fitPicker(){
+        var vv = window.visualViewport, h = vv ? vv.height : window.innerHeight;
+        pickSheet.style.maxHeight = Math.max(260, h - 28) + 'px';
+        pickList.style.maxHeight = Math.max(160, h - 28 - (pickSheet.querySelector('.pk-top').offsetHeight || 100)) + 'px';
+    }
+    function openPicker(){
+        pickSearch.value = '';
+        pickWrap.classList.add('open');
+        renderPicker(); fitPicker();
+        var c = pickList.querySelector('.pk-item.cur'); if(c) c.scrollIntoView({block:'center'});
+        try { pickSearch.focus({preventScroll:true}); } catch(e){ pickSearch.focus(); }
+    }
+    function closePicker(){ pickWrap.classList.remove('open'); try{ pickBtn.focus({preventScroll:true}); }catch(e){} }
+    function choosePick(val){
+        if(!val) return;
+        closePicker();
+        libSelect.value = val;
+        libSelect.dispatchEvent(new Event('change'));
+    }
+    pickBtn.addEventListener('click', openPicker);
+    pickSearch.addEventListener('input', function(){ renderPicker(); pickList.scrollTop = 0; });
+    pickSearch.addEventListener('keydown', function(e){
+        if(e.key === 'ArrowDown'){ e.preventDefault(); pickMove(1); }
+        else if(e.key === 'ArrowUp'){ e.preventDefault(); pickMove(-1); }
+        else if(e.key === 'Enter'){ e.preventDefault(); var a = pickList.querySelector('.pk-item.active'); if(a) choosePick(a.dataset.val); }
+    });
+    pickList.addEventListener('click', function(e){
+        var it = e.target.closest ? e.target.closest('.pk-item') : null;
+        if(it) choosePick(it.dataset.val);
+    });
+    pickWrap.addEventListener('click', function(e){ if(e.target === pickWrap) closePicker(); });
+    document.getElementById('songPickClose').addEventListener('click', closePicker);
+    document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && pickWrap.classList.contains('open')){ e.preventDefault(); closePicker(); } });
+    pickSheet.querySelector('.pk-sort').addEventListener('click', function(e){
+        var b = e.target.closest ? e.target.closest('button[data-sort]') : null; if(!b) return;
+        pickSort = b.dataset.sort === 'artist' ? 'artist' : 'az';
+        try { localStorage.setItem(K_PICK_SORT, pickSort); } catch(err){}
+        renderPicker(); pickList.scrollTop = 0; try{ pickSearch.focus({preventScroll:true}); }catch(err){}
+    });
+    if(window.visualViewport){ window.visualViewport.addEventListener('resize', function(){ if(pickWrap.classList.contains('open')) fitPicker(); }); }
+    window.addEventListener('resize', function(){ if(pickWrap.classList.contains('open')) fitPicker(); });
+    syncPickLabel();
 
     libSelect.addEventListener('change', function(){
         var val = libSelect.value;
@@ -1942,7 +2155,6 @@ document.addEventListener('DOMContentLoaded', function() {
         // would then open WITHOUT the set list.
         if(libSelect.value.indexOf('setlist::')!==0) libSelect.value='song::'+title;
         saveSession();
-        alert('"'+title+'" saved successfully.');
     });
     delBtn.addEventListener('click', function(){
         var val=libSelect.value;
@@ -2916,6 +3128,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // (Re)measure the page and build the time->position anchors, scaled to the entered duration.
     function prepareTimeline(){
+        // Always start from the bar counts themselves. timelineTotalSec is overwritten
+        // below with a duration-scaled value, so reusing it would stretch the final anchor
+        // a second time on every re-time or restart.
+        buildSectionTimeline();
         timelineAnchors = buildAnchors();
         var entered = parseDuration(durationInput.value);
         var natural = timelineDurationSec();
@@ -2926,6 +3142,21 @@ document.addEventListener('DOMContentLoaded', function() {
         } else {
             timelineTotalSec = natural;
         }
+    }
+    // Speed inputs changed while the song is playing (duration nudge, BPM, mode):
+    // rebuild the timing but hold the page exactly where it is, then carry on from
+    // there at the new speed. (Keeping the old clock instead would make the page jump.)
+    function retimeKeepingPosition(){
+        if(!scrolling) return;
+        var y = window.scrollY;
+        useTimeline = hasTimeline() && speedMode.value==='duration';
+        if(useTimeline){
+            prepareTimeline();
+            songElapsedMs = timeAtScrollY(y, timelineAnchors)*1000;
+        } else {
+            calcRate();
+        }
+        curScrollY = y; lastEngineY = y; lastTs = null;
     }
     // The layout changed under a running auto-scroll (e.g. chords hidden): re-measure but
     // keep the song clock, so the scroll stays locked to the music.
@@ -3033,7 +3264,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     speedMode.addEventListener('change', function(){
         syncSpeedModeUI();
-        if(scrolling) calcRate();
+        if(scrolling) retimeKeepingPosition();
     });
 
     wpmSlider.addEventListener('input', function(e){
@@ -3043,7 +3274,7 @@ document.addEventListener('DOMContentLoaded', function() {
     durationInput.addEventListener('input', function(){
         var qd=document.getElementById('qaDuration');
         if(qd) qd.value=durationInput.value;      // keep the two views identical
-        if(scrolling) calcRate();
+        if(scrolling) retimeKeepingPosition();
     });
 
     // Save speed settings (mode + rate + duration) to this song.
@@ -3062,8 +3293,6 @@ document.addEventListener('DOMContentLoaded', function() {
         lib[title].duration  = durationInput.value.trim();
         lib[title].updatedAt = new Date().toISOString();
         saveLib(lib);
-        saveSpeedBtn.textContent='\u2713 Saved';
-        setTimeout(function(){ saveSpeedBtn.innerHTML='&#128190; Save'; }, 1500);
     });
 
     function loadWpmForCurrentSong(){
@@ -4308,13 +4537,13 @@ document.addEventListener('DOMContentLoaded', function() {
         var s=parseDuration(qaDuration.value)+delta;
         qaDuration.value=secsToClock(s);
         durationInput.value=qaDuration.value;
-        if(scrolling) calcRate();
+        if(scrolling) retimeKeepingPosition();
     }
     qaDurMinus.addEventListener('click', function(){ nudgeDuration(-5); });
     qaDurPlus .addEventListener('click', function(){ nudgeDuration(+5); });
     qaDuration.addEventListener('input', function(){
         durationInput.value=qaDuration.value;
-        if(scrolling) calcRate();
+        if(scrolling) retimeKeepingPosition();
     });
 
     qaFont.addEventListener('input', function(){
@@ -4386,19 +4615,13 @@ document.addEventListener('DOMContentLoaded', function() {
         });
         // 3. Rebuild the timeline windows
         buildSectionTimeline();
-        // 4. If a bar-timed scroll is running, re-anchor it mid-flight
-        if(scrolling && useTimeline){
-            var elapsed = songElapsedMs/1000;
-            timelineAnchors = buildAnchors();
-            timelineTotalSec = timelineDurationSec();
-            songElapsedMs = Math.min(elapsed, timelineTotalSec)*1000;
-        } else if(scrolling){
-            calcRate();
-        }
-        // 5. Metronome beat dots follow the time signature
-        if(metRunning) buildMetDots();
-        // 6. Keep the dock's duration display honest for bar-timed songs
+        // 4. Keep the dock's duration display honest for bar-timed songs (the new
+        //    tempo defines a new natural length, so this must happen before re-timing)
         syncDurationDisplay();
+        // 5. If a scroll is running, re-time it in place: same spot on the page, new speed
+        if(scrolling) retimeKeepingPosition();
+        // 6. Metronome beat dots follow the time signature
+        if(metRunning) buildMetDots();
     }
 
     function setBpm(v, writeBack){
@@ -4442,8 +4665,6 @@ document.addEventListener('DOMContentLoaded', function() {
         lib[title].wpm       = parseInt(wpmSlider.value,10);
         lib[title].updatedAt = new Date().toISOString();
         saveLib(lib);
-        qaSaveBtn.textContent='\u2713 Saved';
-        setTimeout(function(){ qaSaveBtn.innerHTML='&#128190; Save to Song'; },1400);
     });
 
     document.addEventListener('keydown', function(e){
