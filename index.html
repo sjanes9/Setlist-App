@@ -663,7 +663,7 @@
             <button type="button" id="syncPullBtn" class="btn btn-secondary">&#8635; Reload from Cloud</button>
             <button type="button" id="syncBackupBtn" class="btn btn-secondary">&#128190; Save Local Backup (.json)</button>
             <div class="drawer-hint" style="margin-top:0.5rem;opacity:0.75;">
-                The cloud only changes when you press <strong>Upload</strong> &mdash; which asks for a passcode first. Every upload and reload saves a local backup file first. Saving a song stays on this device until you upload.
+                The app loads the cloud copy automatically when it opens. The cloud only changes when you press <strong>Upload</strong> &mdash; which asks for a passcode first. Upload and the manual Reload button save a local backup file first. Saving a song stays on this device until you upload, and it is replaced by the cloud copy at the next open.
             </div>
         </div>
 
@@ -1023,7 +1023,7 @@
             <p style="margin:0 0 0.8rem;">In the menu, <strong>Import Tab PDF</strong> reads a Songsterr tab and builds the song &mdash; title, artist, tempo, sections, bar counts and lyrics. Works on tabs that have section labels (Intro/Verse/Chorus). It also reads Songsterr <em>chord sheet</em> PDFs and places each chord over its word as <code>[Chord]</code>; chord sheets carry no bar counts or tempo, so set those yourself.</p>
 
             <h3 style="color:var(--accent);margin:0.8rem 0 0.3rem;font-size:1rem;">Cloud library &amp; backups</h3>
-            <p style="margin:0 0 0.4rem;">Your library lives on this device. The cloud only changes when you press <strong>Upload to Cloud</strong>, which asks for a passcode so a stray tap can&rsquo;t overwrite the band&rsquo;s copy. <strong>Reload from Cloud</strong> pulls the shared copy down. Both save a local <code>.json</code> backup file first, so an accidental overwrite is always recoverable. Nothing syncs automatically.</p>
+            <p style="margin:0 0 0.4rem;">Your library lives on this device. The cloud only changes when you press <strong>Upload to Cloud</strong>, which asks for a passcode so a stray tap can&rsquo;t overwrite the band&rsquo;s copy. The app also loads the shared copy down by itself every time it opens (no prompt, and it replaces this device&rsquo;s copy), so changes you make on a device are overwritten at the next open unless you uploaded them first. <strong>Upload to Cloud</strong> and the manual <strong>Reload from Cloud</strong> button each save a local <code>.json</code> backup file first, so an accidental overwrite is always recoverable.</p>
             <p style="margin:0 0 0.8rem;opacity:0.8;font-size:0.85rem;">Tip: keep the occasional backup file somewhere safe. It&rsquo;s your ultimate safety net.</p>
 
         </div>
@@ -1735,20 +1735,23 @@ document.addEventListener('DOMContentLoaded', function() {
         var library   = getLib();
         var existing  = getActSL();
         var hasActive = !!getActSLName();
-        var available = Object.keys(library).sort().filter(function(t){ return !existing.includes(t); });
+        var keep      = addSLSel.value;                 // stays selected so the same song can be added again
+        var available = Object.keys(library).sort();    // every library song, including ones already in the set list
+        var uses = {}; existing.forEach(function(t){ uses[t]=(uses[t]||0)+1; });
         addSLSel.innerHTML = '';
         addSLBtn.disabled  = !hasActive || available.length===0;
         var msg;
         if (!hasActive)                          msg = '-- Create a set list first --';
         else if (!Object.keys(library).length)   msg = '-- Save songs to your library first --';
-        else if (!available.length)              msg = '-- All library songs are in this set list --';
         else                                     msg = '-- Pick a song to add --';
         var ph = document.createElement('option'); ph.value=''; ph.textContent=msg;
         addSLSel.appendChild(ph);
         available.forEach(function(t){
-            var o=document.createElement('option'); o.value=t; o.textContent=t;
+            var o=document.createElement('option'); o.value=t;
+            o.textContent = uses[t] ? t+'  (in set list'+(uses[t]>1?' \u00D7'+uses[t]:'')+')' : t;
             addSLSel.appendChild(o);
         });
+        if(keep && library[keep] && hasActive) addSLSel.value=keep;
     }
 
     // Which row new songs / headers are inserted above (-1 = none, add at the end).
@@ -2057,8 +2060,7 @@ document.addEventListener('DOMContentLoaded', function() {
     addSLBtn.addEventListener('click', function(){
         var title=addSLSel.value; if(!title) return;
         if(!getActSLName()){ alert('Create a set list first.'); return; }
-        var q=getActSL();
-        if(!q.includes(title)){ slInsertItem({type:'song', title:title, color:'', note:''}); }
+        slInsertItem({type:'song', title:title, color:'', note:''});     // the same song may be added any number of times
     });
     // Header / tuning labels (like "½ Step Down", "Standard", "Break")
     (function initHeaderControls(){
@@ -2923,12 +2925,19 @@ document.addEventListener('DOMContentLoaded', function() {
     ════════════════════════════════════════════════════════ */
 
     // Measure the real rendered geometry of the current song.
+    // The real furthest the page can scroll. Uses the layout viewport (clientHeight),
+    // which is what the browser clamps to, instead of innerHeight, which differs on
+    // phones while the URL bar or toolbar is showing.
+    function maxScrollY(){
+        var de=document.documentElement;
+        return Math.max(de.scrollHeight - (de.clientHeight||window.innerHeight), 1);
+    }
     function measureLayout(){
         var lineEls = rnd.content.querySelectorAll('.song-line');
         var lineCount = lineEls.length;
         var docH  = document.documentElement.scrollHeight;
         var winH  = window.innerHeight;
-        var scrollH = Math.max(docH - winH, 1);
+        var scrollH = maxScrollY();
         // Height occupied by actual lyric lines (excludes the 60vh tail pad)
         var contentH = 0;
         if(lineCount>0){
@@ -2943,7 +2952,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 avgLineH:avgLineH, linesPerScreen:linesPerScreen};
     }
 
+    var durationPxPerMs = 0;
     function calcRate(){
+        durationPxPerMs = 0;
         var L = measureLayout();
         if(L.lineCount===0){ pxPerMs = 0.03; return; }
 
@@ -2957,7 +2968,10 @@ document.addEventListener('DOMContentLoaded', function() {
         } else if(speedMode.value==='duration'){
             var durSec   = parseDuration(durationInput.value);
             var movingSec= Math.max(durSec - totalPauseSeconds(), 1);
-            // Spread the singing time evenly across every lyric line.
+            // Whole-page pacing: the distance still to travel is covered in the time
+            // still left, so the bottom is reached at the entered duration whatever the
+            // screen height, font size, wrapped lines or chord-only lines.
+            durationPxPerMs = L.scrollH / (movingSec*1000);
             timePerLineSec = movingSec / L.lineCount;
         } else {
             // Rate mode: slider 10-200 maps to lines-per-minute.
@@ -2967,7 +2981,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         // Convert time-per-line into a pixel rate using the measured line height.
-        pxPerMs = L.avgLineH / (timePerLineSec * 1000);
+        pxPerMs = (speedMode.value==='duration' && durationPxPerMs>0) ? durationPxPerMs : L.avgLineH / (timePerLineSec * 1000);
 
         // Safety clamp so a pathological measurement can't run away.
         if(!isFinite(pxPerMs) || pxPerMs<=0) pxPerMs = 0.03;
@@ -3006,7 +3020,7 @@ document.addEventListener('DOMContentLoaded', function() {
             anchors.push({t:s.startSec, y:y});
         });
         // Final anchor: end of song -> bottom of scrollable area
-        var maxY = Math.max(document.documentElement.scrollHeight - window.innerHeight, 1);
+        var maxY = maxScrollY();
         anchors.push({t:Math.max(timelineTotalSec, 0.001), y:maxY});
         // Keep monotonic in both time and position
         anchors.sort(function(a,b){ return a.t-b.t; });
@@ -3122,7 +3136,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
 
-        if(window.innerHeight+window.scrollY >= document.documentElement.scrollHeight-2){
+        if(window.scrollY >= maxScrollY()-2){
             stopScroll(); return;
         }
         if(scrolling) rafId=requestAnimationFrame(scrollLoop);
@@ -3137,6 +3151,8 @@ document.addEventListener('DOMContentLoaded', function() {
         // Any scroll while a finger is dragging is the user's; otherwise treat a
         // jump bigger than rounding noise as the user's (momentum / wheel).
         var nowMs = performance.now();
+        var layoutShift = !fingerDragging(nowMs) && (nowMs - layoutChangeTs) < 250;
+        if(layoutShift) return;
         if(fingerDragging(nowMs) || userDelta > 3){
             lastUserMoveTs = nowMs;
             curScrollY  = window.scrollY;
@@ -3185,6 +3201,15 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     // The layout changed under a running auto-scroll (e.g. chords hidden): re-measure but
     // keep the song clock, so the scroll stays locked to the music.
+    // A font, column-width or rotation change reflows the page, and the browser may nudge
+    // scrollY by itself (scroll anchoring / clamping). That nudge must not be mistaken for
+    // the performer dragging the page, so scroll events right after a layout change are
+    // ignored unless a finger is down. The song clock then re-places the page.
+    var layoutChangeTs = 0;
+    function noteLayoutChange(){
+        layoutChangeTs = performance.now();
+        if(scrolling) requestAnimationFrame(function(){ layoutChangeTs = performance.now(); relayoutWhileScrolling(); });
+    }
     function relayoutWhileScrolling(){
         if(!scrolling) return;
         if(useTimeline){
@@ -3266,8 +3291,8 @@ document.addEventListener('DOMContentLoaded', function() {
     fontSlider.addEventListener('input',function(e){
         fontDisplay.textContent=e.target.value+'px';
         document.documentElement.style.setProperty('--perf-font-size',e.target.value+'px');
-        // Line height changed -> recompute the device-aware rate
-        if(scrolling) requestAnimationFrame(calcRate);
+        // Line height changed -> re-measure, keep the song clock
+        noteLayoutChange();
     });
 
     var speedMode     = document.getElementById('speedMode');
@@ -3365,14 +3390,14 @@ document.addEventListener('DOMContentLoaded', function() {
         });
         setTimeout(function(){
             applyColWidth(parseInt(colWidthSlider.value, 10));
-            if(scrolling) calcRate();
+            noteLayoutChange();
         }, 320);
     }
 
     colWidthSlider.addEventListener('input', function(e){
         applyColWidth(parseInt(e.target.value, 10));
-        // Narrower column -> more wrapped lines -> recompute rate
-        if(scrolling) requestAnimationFrame(calcRate);
+        // Narrower column -> more wrapped lines -> re-measure, keep the song clock
+        noteLayoutChange();
     });
 
     // "Fit Screen" — auto-calculate the percentage that fills the available width
@@ -3392,10 +3417,11 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     window.addEventListener('resize', function(){
         if(!widthActuallyChanged()) return;
+        layoutChangeTs = performance.now();
         if(document.getElementById('performanceView').style.display !== 'none'){
             applyColWidth(parseInt(colWidthSlider.value, 10));
-            // Screen geometry changed -> re-derive the scroll rate for this device
-            if(scrolling) requestAnimationFrame(calcRate);
+            // Screen geometry changed -> re-measure, keep the song clock
+            noteLayoutChange();
         }
     });
 
@@ -4576,14 +4602,14 @@ document.addEventListener('DOMContentLoaded', function() {
         qaFontVal.textContent=qaFont.value+'px';
         fontDisplay.textContent=qaFont.value+'px';
         document.documentElement.style.setProperty('--perf-font-size', qaFont.value+'px');
-        if(scrolling) requestAnimationFrame(calcRate);
+        noteLayoutChange();
     });
 
     qaWidth.addEventListener('input', function(){
         colWidthSlider.value=qaWidth.value;
         qaWidthVal.textContent=qaWidth.value+'%';
         applyColWidth(parseInt(qaWidth.value,10));
-        if(scrolling) requestAnimationFrame(calcRate);
+        noteLayoutChange();
     });
 
     // Apply a tempo value everywhere. writeBack=false while the user is still
@@ -5282,12 +5308,11 @@ document.addEventListener('DOMContentLoaded', function() {
        SUPABASE CLOUD LIBRARY — MANUAL PUBLISH
        ────────────────────────────────────────────────────────
        The cloud is a snapshot you control, NOT a live mirror.
-       It changes in exactly two situations:
-         • Upload to Cloud  — pushes this device's whole library up
-         • Reload from Cloud — pulls the cloud copy down to this device
-       Nothing syncs automatically. Saving a song touches localStorage
-       only. This keeps behaviour predictable on stage — no background
-       writes, no surprise edits mid-set.
+       Cloud -> device happens when the app opens (and when it returns from
+       the background after 10+ minutes, never mid-performance) or when you
+       press Reload from Cloud. Device -> cloud happens ONLY when you press
+       Upload to Cloud. Saving a song touches localStorage only, so nothing
+       is ever written to the cloud behind your back.
     ════════════════════════════════════════════════════════ */
     var SUPABASE_URL  = 'https://srtzeeggjiikezunfoyf.supabase.co';
     var SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNydHplZWdnamlpa2V6dW5mb3lmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ2NDMwNzMsImV4cCI6MjEwMDIxOTA3M30.7mvllyczD2CFmqkrntk3OmRp657RHkqi0bUEjuG88MU';
@@ -5402,6 +5427,89 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    // ── AUTO LOAD FROM CLOUD ────────────────────────────────
+    // Runs when the app opens, and when it comes back from the background after
+    // a while. No prompt and no backup download: this device's copy is simply
+    // replaced by the cloud copy. Safety rails:
+    //   • skipped when offline or on any error (the local copy keeps working)
+    //   • a part of the cloud that is empty never wipes the matching local part
+    //   • never runs while a song is scrolling
+    //   • the song on screen is only refreshed if the cloud version differs,
+    //     and not over edits that have not been saved
+    var autoPullBusy=false;
+    async function autoLoadFromCloud(reason){
+        if(autoPullBusy || !sb) return false;
+        if(!navigator.onLine){ setSyncStatus('Offline \u2014 using this device\u2019s copy.','warn'); return false; }
+        if(scrolling) return false;
+        autoPullBusy=true;
+        try{
+            setSyncStatus('Loading from cloud\u2026','warn');
+            var sres=await sb.from('songs').select('*');
+            if(sres.error) throw sres.error;
+            var lres=await sb.from('setlists').select('*');
+            if(lres.error) throw lres.error;
+            if(scrolling){ setSyncStatus('Cloud check skipped while a song is playing.','warn'); return false; }
+
+            var cloudLib={}, cloudSL={};
+            (sres.data||[]).forEach(function(r){ cloudLib[r.title]=rowToSong(r); });
+            (lres.data||[]).forEach(function(r){ cloudSL[r.name]=r.songs||[]; });
+            var nSongs=Object.keys(cloudLib).length, nSets=Object.keys(cloudSL).length;
+            if(!nSongs && !nSets){ setSyncStatus('Cloud is empty \u2014 kept this device\u2019s library.','warn'); return false; }
+
+            var oldLib=getLib(), oldSL=getAllSL();
+            var wasEditing = (function(){
+                var t=flds.title.value.trim(), o=oldLib[t];
+                return !!(o && !perfBtn.classList.contains('active') &&
+                          (flds.lyrics.value!==(o.lyrics||'') || flds.notes.value!==(o.notes||'')));
+            })();
+            if(nSongs) saveLib(cloudLib);
+            if(nSets)  saveAllSL(cloudSL);
+            refreshHeaderDropdown(); refreshSLBuilderUI();
+            refreshScreenAfterPull(oldLib, oldSL, wasEditing);
+            setSyncStatus('\u2713 Up to date with the cloud ('+nSongs+' songs, '+nSets+' set lists)','ok');
+            return true;
+        }catch(err){
+            setSyncStatus('Could not reach the cloud \u2014 using this device\u2019s copy.','warn');
+            return false;
+        } finally { autoPullBusy=false; }
+    }
+    // Bring whatever is on screen in line with the library that was just loaded.
+    function refreshScreenAfterPull(oldLib, oldSL, wasEditing){
+        try{
+            var inPerf=perfBtn.classList.contains('active');
+            var newLib=getLib();
+            var title=flds.title.value.trim();
+            var changed = !wasEditing && newLib[title] && JSON.stringify(oldLib[title])!==JSON.stringify(newLib[title]);
+            if(changed){
+                var y=window.scrollY;
+                loadSong(newLib[title]);
+                if(inPerf){
+                    loadWpmForCurrentSong(); renderPerfView(); renderSLPanel(); recalcColWidthSoon();
+                    requestAnimationFrame(function(){ window.scrollTo(0,y); applyColWidth(parseInt(colWidthSlider.value,10)); });
+                }
+            } else if(inPerf){
+                renderSLPanel();
+            }
+            if(inPerf && !perfIsSingleSong){
+                // The set list itself may have been re-ordered: make sure the open slot still shows its song.
+                var q=getActSL();
+                if(q.length){
+                    if(curIdx>=q.length) curIdx=q.length-1;
+                    if(q[curIdx] && q[curIdx]!==flds.title.value.trim() && newLib[q[curIdx]]) jumpTo(curIdx);
+                }
+            }
+        }catch(e){ /* a failed refresh must never break the app */ }
+    }
+    // Coming back to the app after a while: check the cloud again (not mid-performance).
+    var _hiddenAt=0;
+    document.addEventListener('visibilitychange', function(){
+        if(document.visibilityState==='hidden'){ _hiddenAt=Date.now(); return; }
+        if(_hiddenAt && Date.now()-_hiddenAt > 10*60*1000 && !scrolling && !perfBtn.classList.contains('active')){
+            autoLoadFromCloud('resume');
+        }
+        _hiddenAt=0;
+    });
+
     async function reloadFromCloud(){
         if(!sb){ setSyncStatus('Cloud unavailable right now.','err'); return; }
         if(!navigator.onLine){ setSyncStatus('You are offline \u2014 using local copy.','warn'); return; }
@@ -5445,8 +5553,9 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         try{
             sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
-            setSyncStatus('Ready \u2014 cloud updates only when you press Upload','');
+            setSyncStatus('Ready \u2014 checking the cloud\u2026','warn');
             startKeepAlive();
+            autoLoadFromCloud('open');
         }catch(e){
             setSyncStatus('Could not start cloud: '+e.message,'err');
         }
