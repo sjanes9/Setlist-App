@@ -5387,6 +5387,19 @@ document.addEventListener('DOMContentLoaded', function() {
         }catch(e){ return false; }
     }
 
+    // Delete cloud rows whose key is not in keepKeys. Returns how many were removed.
+    async function pruneCloudTable(table, keyCol, keepKeys){
+        var keep={}; keepKeys.forEach(function(k){ keep[k]=1; });
+        var res=await sb.from(table).select(keyCol);
+        if(res.error) throw res.error;
+        var stale=(res.data||[]).map(function(r){ return r[keyCol]; }).filter(function(k){ return !keep[k]; });
+        for(var i=0;i<stale.length;i+=50){
+            var d=await sb.from(table).delete().in(keyCol, stale.slice(i,i+50));
+            if(d.error) throw d.error;
+        }
+        return stale.length;
+    }
+
     async function uploadToCloud(){
         if(!sb){ setSyncStatus('Cloud unavailable right now.','err'); return; }
         if(!navigator.onLine){ setSyncStatus('You are offline.','err'); return; }
@@ -5403,7 +5416,9 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         if(!confirm('Upload '+n+' song(s) and '+m+' set list(s) to the cloud?\n\n'+
-                    'This overwrites the cloud copy. A local backup file will be '+
+                    'The cloud will be made an exact copy of this device: anything in the '+
+                    'cloud that is not on this device (for example set lists or songs you '+
+                    'deleted) will be removed from the cloud. A local backup file will be '+
                     'saved to this device first.')) return;
 
         // Automatic safety backup BEFORE we touch the cloud (item #10)
@@ -5421,7 +5436,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 var r2=await sb.from('setlists').upsert(srows,{onConflict:'name'});
                 if(r2.error) throw r2.error;
             }
-            setSyncStatus('\u2713 Uploaded '+n+' songs & '+m+' set lists (backup saved)','ok');
+            // Mirror: remove cloud rows that no longer exist on this device, so deleted
+            // songs / set lists do not come back on the next download. A part that is
+            // empty on this device is left alone, so an empty device can never wipe it.
+            var gone={songs:0,sets:0};
+            gone.songs = n ? await pruneCloudTable('songs','title',Object.keys(lib)) : 0;
+            gone.sets  = m ? await pruneCloudTable('setlists','name',Object.keys(all)) : 0;
+            var extra = (gone.songs||gone.sets) ? ', removed '+gone.songs+' song(s) & '+gone.sets+' set list(s) no longer on this device' : '';
+            setSyncStatus('\u2713 Cloud now matches this device: '+n+' songs & '+m+' set lists'+extra+' (backup saved)','ok');
         }catch(err){
             setSyncStatus('Upload failed: '+(err.message||err),'err');
         }
